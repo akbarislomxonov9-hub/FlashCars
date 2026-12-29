@@ -1,0 +1,6 @@
+{
+  "name": "Tezlik O'zbekiston",
+  "description": "Yuqori sifatli 3D avtomobil poyga o'yini: mashinalarni sozlash, trassalar, ob-havo, multiplayer serverlar, ovozli va matnli chat, turnirlar va reyting.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
