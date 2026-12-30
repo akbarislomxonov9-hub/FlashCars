@@ -592,6 +592,10 @@ async function startServer() {
                 typeof cfg.caliperColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(cfg.caliperColor)
                   ? cfg.caliperColor
                   : prevCfg.caliperColor,
+              plateNumber:
+                typeof cfg.plateNumber === 'string'
+                  ? (cfg.plateNumber.toUpperCase().replace(/[^A-Z0-9 ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12) || '01 A 777 AA')
+                  : prevCfg.plateNumber,
             };
           }
           profile.updatedAt = Date.now();
@@ -759,6 +763,7 @@ async function startServer() {
 
           const roomId = makeId('srv');
           const roomName = sanitizeText(msg.name, 32) || `${profile.name} serveri`;
+          const instantJoin = msg.instantJoin !== false;
           const room: RaceServerRoom = {
             id: roomId,
             code: makeRoomCode(),
@@ -770,6 +775,7 @@ async function startServer() {
             laps: Math.max(1, Math.min(5, Number(msg.laps) || 2)),
             maxPlayers: Math.max(2, Math.min(8, Number(msg.maxPlayers) || 4)),
             allowBots: Boolean(msg.allowBots ?? true),
+            instantJoin,
             status: 'lobby',
             players: [toRoomPlayer(profile, true)],
             requests: [],
@@ -783,7 +789,21 @@ async function startServer() {
           send(ws, { type: 'chat:history', channel: roomId, messages: roomChats.get(roomId) ?? [] });
           broadcastServers();
           broadcastPresence();
-          send(ws, { type: 'toast', level: 'success', message: `"${room.name}" serveri ochildi!` });
+          send(ws, {
+            type: 'toast',
+            level: 'success',
+            message: `"${room.name}" serveri ochildi! Barcha o'yinchilarga ko'rinmoqda.`,
+          });
+          // Notify all other online players so they see the newly created server right away
+          clients.forEach((peerWs, peerId) => {
+            if (peerId !== playerId) {
+              send(peerWs, {
+                type: 'toast',
+                level: 'info',
+                message: `${profile.name} "${room.name}" serverini ochdi! Kirish uchun Serverlar bo'limiga kiring.`,
+              });
+            }
+          });
           break;
         }
 
@@ -794,6 +814,7 @@ async function startServer() {
           if (msg.weatherId !== undefined) room.weatherId = validWeather(msg.weatherId);
           if (msg.laps !== undefined) room.laps = Math.max(1, Math.min(5, Number(msg.laps) || 2));
           if (msg.allowBots !== undefined) room.allowBots = Boolean(msg.allowBots);
+          if (msg.instantJoin !== undefined) room.instantJoin = Boolean(msg.instantJoin);
           if (msg.maxPlayers !== undefined) room.maxPlayers = Math.max(2, Math.min(8, Number(msg.maxPlayers) || 4));
           broadcastServers();
           break;
@@ -823,6 +844,56 @@ async function startServer() {
             break;
           }
 
+          // Open server: instant one-click entry!
+          if (room.instantJoin !== false) {
+            // Cleanly leave any previous room before joining the new one
+            const prevRoomId = findPlayerRoomId(playerId);
+            if (prevRoomId && prevRoomId !== room.id) {
+              const old = rooms.get(prevRoomId);
+              if (old && old.hostId === playerId) {
+                old.status = 'closed';
+                broadcastToRoom(prevRoomId, {
+                  type: 'server:closed',
+                  roomId: old.id,
+                  roomName: old.name,
+                  reason: 'Server egasi boshqa serverga o‘tdi.',
+                });
+                rooms.delete(prevRoomId);
+              } else if (old) {
+                old.players = old.players.filter((p) => p.playerId !== playerId);
+              }
+            }
+
+            room.players.push(toRoomPlayer(profile, false));
+            room.requests = room.requests.filter((r) => r.playerId !== playerId);
+            addSystemRoomMessage(room.id, `${profile.name} serverga qo'shildi!`);
+            send(ws, {
+              type: 'chat:history',
+              channel: room.id,
+              messages: roomChats.get(room.id) ?? [],
+            });
+            send(ws, {
+              type: 'server:join_result',
+              roomId: room.id,
+              status: 'accepted',
+              roomName: room.name,
+            });
+            send(ws, {
+              type: 'toast',
+              level: 'success',
+              message: `"${room.name}" serveriga ulandingiz!`,
+            });
+            sendToPlayer(room.hostId, {
+              type: 'toast',
+              level: 'info',
+              message: `${profile.name} "${room.name}" serveriga qo'shildi!`,
+            });
+            broadcastServers();
+            broadcastPresence();
+            break;
+          }
+
+          // Approval-required server flow
           const existingReq = room.requests.find((r) => r.playerId === playerId);
           if (existingReq) {
             // Re-send request even if previously rejected!

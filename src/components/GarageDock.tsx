@@ -10,10 +10,13 @@ import {
   TRACKS,
   UNDERGLOW_SWATCHES,
   UPGRADE_INFO,
+  UZ_REGIONS,
   WEATHERS,
   formatMoney,
+  generateRandomPlate,
   getCarEffectiveStats,
   getUpgradeCost,
+  sanitizePlateNumber,
 } from '../shared/catalog';
 import type {
   CarId,
@@ -67,6 +70,7 @@ export function GarageDock({
 
   const brandFilters: Array<{ key: string; label: string; match: (brand: string, body: string) => boolean }> = [
     { key: 'all', label: `Barchasi (${CARS.length})`, match: () => true },
+    { key: 'speed', label: 'Speed Car', match: (_, s) => s === 'speed_car' },
     { key: 'bmw', label: 'BMW', match: (b) => b === 'BMW' },
     { key: 'merc', label: 'Mercedes', match: (b) => b === 'Mercedes' },
     { key: 'tesla', label: 'Tesla', match: (b) => b === 'Tesla' },
@@ -75,6 +79,24 @@ export function GarageDock({
     { key: 'suv', label: 'SUV / Pikap', match: (_, s) => s === 'suv_box' || s === 'suv_coupe' || s === 'cybertruck' },
     { key: 'jdm', label: 'JDM / Muscle', match: (b) => ['Nissan', 'Toyota', 'Ford', 'Dodge'].includes(b) },
   ];
+
+  const currentPlate = cfg.plateNumber || (profile.selectedCar === 'speed_car_x' ? '01 S 777 XX' : '01 A 777 AA');
+  const plateParts = currentPlate.trim().split(/\s+/);
+  const currentRegion = /^\d{2}$/.test(plateParts[0] ?? '') ? plateParts[0] : '01';
+  const currentPlateBody = /^\d{2}$/.test(plateParts[0] ?? '')
+    ? plateParts.slice(1).join(' ') || 'A 777 AA'
+    : currentPlate;
+
+  const applyRegion = (nextRegion: string) => {
+    const rest = /^\d{2}$/.test(plateParts[0] ?? '') ? plateParts.slice(1).join(' ') : plateParts.join(' ');
+    const next = sanitizePlateNumber(`${nextRegion} ${rest || 'A 777 AA'}`);
+    onUpdateConfig(profile.selectedCar, { ...cfg, plateNumber: next });
+  };
+
+  const applyPlateInput = (raw: string) => {
+    const cleaned = raw.toUpperCase().replace(/[^A-Z0-9 ]/g, '').replace(/\s+/g, ' ').slice(0, 12);
+    onUpdateConfig(profile.selectedCar, { ...cfg, plateNumber: cleaned });
+  };
   const activeFilter = brandFilters.find((f) => f.key === brandFilter) ?? brandFilters[0];
   const filteredCars = CARS.filter((c) => activeFilter.match(c.brand, c.bodyStyle));
 
@@ -148,7 +170,7 @@ export function GarageDock({
         </div>
 
         {/* Dock Body */}
-        <div className="p-3.5 max-h-[245px] overflow-y-auto">
+        <div className="p-3.5 max-h-[295px] overflow-y-auto">
           {tab === 'cars' && (
             <div className="space-y-2.5">
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -269,107 +291,172 @@ export function GarageDock({
           )}
 
           {tab === 'style' && (
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
-              <div>
-                <div className="text-slate-400 mb-2 font-medium">Kuzov rangi</div>
-                <div className="flex flex-wrap gap-1.5">
-                  {PAINT_SWATCHES.map((sw) => (
-                    <button
-                      key={sw.hex}
-                      title={sw.name}
-                      onClick={() => onUpdateConfig(profile.selectedCar, { ...cfg, paintColor: sw.hex })}
-                      className={`w-6 h-6 rounded-md border transition-transform ${
-                        cfg.paintColor === sw.hex ? 'border-white scale-110' : 'border-white/20'
-                      }`}
-                      style={{ backgroundColor: sw.hex }}
-                    />
-                  ))}
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div>
+                  <div className="text-slate-400 mb-2 font-medium">Kuzov rangi</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PAINT_SWATCHES.map((sw) => (
+                      <button
+                        key={sw.hex}
+                        title={sw.name}
+                        onClick={() => onUpdateConfig(profile.selectedCar, { ...cfg, paintColor: sw.hex })}
+                        className={`w-6 h-6 rounded-md border transition-transform ${
+                          cfg.paintColor === sw.hex ? 'border-white scale-110' : 'border-white/20'
+                        }`}
+                        style={{ backgroundColor: sw.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-slate-400 mb-2 font-medium">Qoplama turi</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(['metallic', 'gloss', 'matte', 'pearl'] as FinishType[]).map((f) => (
+                      <button
+                        key={f}
+                        onClick={() => onUpdateConfig(profile.selectedCar, { ...cfg, finish: f })}
+                        className={`py-1.5 px-2 rounded-md border text-[11px] font-medium ${
+                          cfg.finish === f
+                            ? 'bg-amber-500 text-slate-950 border-amber-400'
+                            : 'bg-[#131a26] text-slate-300 border-white/10 hover:border-white/25'
+                        }`}
+                      >
+                        {FINISH_LABELS[f]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-slate-400 mb-2 font-medium">Disk va spoyler</div>
+                  <div className="grid grid-cols-2 gap-1.5 mb-2">
+                    {(['sport', 'mesh', 'aero', 'gold'] as RimStyle[]).map((r) => (
+                      <button
+                        key={r}
+                        onClick={() => onUpdateConfig(profile.selectedCar, { ...cfg, rimStyle: r })}
+                        className={`py-1 px-2 rounded-md border text-[11px] ${
+                          cfg.rimStyle === r
+                            ? 'bg-amber-500 text-slate-950 border-amber-400 font-semibold'
+                            : 'bg-[#131a26] text-slate-300 border-white/10'
+                        }`}
+                      >
+                        {RIM_LABELS[r]}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-1.5">
+                    {RIM_COLORS.map((rc) => (
+                      <button
+                        key={rc.hex}
+                        title={rc.name}
+                        onClick={() => onUpdateConfig(profile.selectedCar, { ...cfg, rimColor: rc.hex })}
+                        className={`w-5 h-5 rounded-full border ${
+                          cfg.rimColor === rc.hex ? 'border-white scale-110' : 'border-white/20'
+                        }`}
+                        style={{ backgroundColor: rc.hex }}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-slate-400 mb-2 font-medium">Spoyler va neon</div>
+                  <div className="grid grid-cols-2 gap-1.5 mb-2">
+                    {(['none', 'lip', 'gt', 'carbon'] as SpoilerStyle[]).map((s) => (
+                      <button
+                        key={s}
+                        onClick={() => onUpdateConfig(profile.selectedCar, { ...cfg, spoiler: s })}
+                        className={`py-1 px-2 rounded-md border text-[11px] ${
+                          cfg.spoiler === s
+                            ? 'bg-amber-500 text-slate-950 border-amber-400 font-semibold'
+                            : 'bg-[#131a26] text-slate-300 border-white/10'
+                        }`}
+                      >
+                        {SPOILER_LABELS[s]}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {UNDERGLOW_SWATCHES.map((u) => (
+                      <button
+                        key={u.hex}
+                        title={u.name}
+                        onClick={() => onUpdateConfig(profile.selectedCar, { ...cfg, underglow: u.hex })}
+                        className={`w-5 h-5 rounded-full border ${
+                          cfg.underglow === u.hex ? 'border-white scale-110' : 'border-white/20'
+                        }`}
+                        style={{
+                          backgroundColor: u.hex === 'none' ? '#1e293b' : u.hex,
+                        }}
+                      />
+                    ))}
+                  </div>
                 </div>
               </div>
 
-              <div>
-                <div className="text-slate-400 mb-2 font-medium">Qoplama turi</div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(['metallic', 'gloss', 'matte', 'pearl'] as FinishType[]).map((f) => (
-                    <button
-                      key={f}
-                      onClick={() => onUpdateConfig(profile.selectedCar, { ...cfg, finish: f })}
-                      className={`py-1.5 px-2 rounded-md border text-[11px] font-medium ${
-                        cfg.finish === f
-                          ? 'bg-amber-500 text-slate-950 border-amber-400'
-                          : 'bg-[#131a26] text-slate-300 border-white/10 hover:border-white/25'
-                      }`}
-                    >
-                      {FINISH_LABELS[f]}
-                    </button>
-                  ))}
+              {/* Uzbekistan Custom License Plate Editor */}
+              <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-slate-400 font-medium">Avtomobil raqami:</span>
+                  {/* Live mini UZ license plate preview */}
+                  <div className="inline-flex items-stretch h-8 rounded bg-slate-50 border-2 border-slate-900 shadow-inner overflow-hidden font-mono select-none">
+                    <div className="px-1.5 flex items-center justify-center text-sm font-black text-slate-950 border-r-2 border-slate-900">
+                      {currentRegion}
+                    </div>
+                    <div className="px-2 flex items-center justify-center text-sm font-black tracking-wider text-slate-950 min-w-[92px]">
+                      {currentPlateBody}
+                    </div>
+                    <div className="px-1 flex flex-col items-center justify-center bg-slate-100 border-l border-slate-300">
+                      <div className="flex flex-col w-4 h-2.5 overflow-hidden rounded-[1px] border border-slate-300">
+                        <div className="h-1/3 bg-sky-500" />
+                        <div className="h-1/3 bg-white border-y border-rose-500/80" />
+                        <div className="h-1/3 bg-emerald-500" />
+                      </div>
+                      <span className="text-[7px] font-black text-sky-700 leading-none mt-0.5">UZ</span>
+                    </div>
+                  </div>
                 </div>
-              </div>
 
-              <div>
-                <div className="text-slate-400 mb-2 font-medium">Disk va spoyler</div>
-                <div className="grid grid-cols-2 gap-1.5 mb-2">
-                  {(['sport', 'mesh', 'aero', 'gold'] as RimStyle[]).map((r) => (
-                    <button
-                      key={r}
-                      onClick={() => onUpdateConfig(profile.selectedCar, { ...cfg, rimStyle: r })}
-                      className={`py-1 px-2 rounded-md border text-[11px] ${
-                        cfg.rimStyle === r
-                          ? 'bg-amber-500 text-slate-950 border-amber-400 font-semibold'
-                          : 'bg-[#131a26] text-slate-300 border-white/10'
-                      }`}
-                    >
-                      {RIM_LABELS[r]}
-                    </button>
+                <select
+                  value={currentRegion}
+                  onChange={(e) => applyRegion(e.target.value)}
+                  className="bg-[#131a26] border border-white/15 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-amber-500"
+                >
+                  {UZ_REGIONS.map((r) => (
+                    <option key={r.code} value={r.code}>
+                      {r.name}
+                    </option>
                   ))}
-                </div>
-                <div className="flex gap-1.5">
-                  {RIM_COLORS.map((rc) => (
-                    <button
-                      key={rc.hex}
-                      title={rc.name}
-                      onClick={() => onUpdateConfig(profile.selectedCar, { ...cfg, rimColor: rc.hex })}
-                      className={`w-5 h-5 rounded-full border ${
-                        cfg.rimColor === rc.hex ? 'border-white scale-110' : 'border-white/20'
-                      }`}
-                      style={{ backgroundColor: rc.hex }}
-                    />
-                  ))}
-                </div>
-              </div>
+                </select>
 
-              <div>
-                <div className="text-slate-400 mb-2 font-medium">Spoyler va neon</div>
-                <div className="grid grid-cols-2 gap-1.5 mb-2">
-                  {(['none', 'lip', 'gt', 'carbon'] as SpoilerStyle[]).map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => onUpdateConfig(profile.selectedCar, { ...cfg, spoiler: s })}
-                      className={`py-1 px-2 rounded-md border text-[11px] ${
-                        cfg.spoiler === s
-                          ? 'bg-amber-500 text-slate-950 border-amber-400 font-semibold'
-                          : 'bg-[#131a26] text-slate-300 border-white/10'
-                      }`}
-                    >
-                      {SPOILER_LABELS[s]}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {UNDERGLOW_SWATCHES.map((u) => (
-                    <button
-                      key={u.hex}
-                      title={u.name}
-                      onClick={() => onUpdateConfig(profile.selectedCar, { ...cfg, underglow: u.hex })}
-                      className={`w-5 h-5 rounded-full border ${
-                        cfg.underglow === u.hex ? 'border-white scale-110' : 'border-white/20'
-                      }`}
-                      style={{
-                        backgroundColor: u.hex === 'none' ? '#1e293b' : u.hex,
-                      }}
-                    />
-                  ))}
-                </div>
+                <input
+                  type="text"
+                  value={currentPlate}
+                  maxLength={12}
+                  placeholder="01 A 777 AA"
+                  onChange={(e) => applyPlateInput(e.target.value)}
+                  onBlur={() =>
+                    onUpdateConfig(profile.selectedCar, {
+                      ...cfg,
+                      plateNumber: sanitizePlateNumber(currentPlate),
+                    })
+                  }
+                  className="w-36 bg-[#131a26] border border-white/15 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold tracking-wider uppercase text-white outline-none focus:border-amber-500"
+                />
+
+                <button
+                  onClick={() =>
+                    onUpdateConfig(profile.selectedCar, {
+                      ...cfg,
+                      plateNumber: generateRandomPlate(currentRegion),
+                    })
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-[#1c2638] hover:bg-amber-500 hover:text-slate-950 border border-white/15 text-xs font-semibold text-slate-200 transition-colors whitespace-nowrap"
+                >
+                  Tasodifiy
+                </button>
               </div>
             </div>
           )}

@@ -110,6 +110,17 @@ export default function App() {
     rpmRatio: 0,
     gear: 1,
     nitro: 100,
+    steer: 0,
+    throttle: 0,
+    brake: 0,
+    turboBar: 0,
+    engineTempC: 82,
+    fuelPct: 100,
+    absActive: false,
+    driftActive: false,
+    isEV: false,
+    cameraMode: 'chase',
+    carName: '',
     lap: 1,
     totalLaps: 2,
     position: 1,
@@ -516,8 +527,10 @@ export default function App() {
               className="hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
               Serverlar
-              {pendingRequestCount > 0 && (
-                <span className="ml-1.5 text-amber-400 font-tabular">({pendingRequestCount})</span>
+              {(servers.length > 0 || pendingRequestCount > 0) && (
+                <span className="ml-1.5 text-amber-400 font-tabular">
+                  ({pendingRequestCount > 0 ? pendingRequestCount : servers.length})
+                </span>
               )}
             </button>
             <button

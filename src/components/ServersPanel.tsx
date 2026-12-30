@@ -33,6 +33,7 @@ interface ServersPanelProps {
     laps: number;
     maxPlayers: number;
     allowBots: boolean;
+    instantJoin: boolean;
   }) => void;
   onJoinRequest: (roomId?: string, code?: string) => void;
   onJoinResponse: (roomId: string, targetPlayerId: string, accept: boolean) => void;
@@ -41,7 +42,10 @@ interface ServersPanelProps {
   onCloseServer: (roomId: string) => void;
   onStartRace: (roomId: string) => void;
   onInvitePlayer: (roomId: string, targetPlayerId: string) => void;
-  onUpdateSettings: (roomId: string, partial: Partial<{ trackId: TrackId; weatherId: WeatherId; laps: number; allowBots: boolean }>) => void;
+  onUpdateSettings: (
+    roomId: string,
+    partial: Partial<{ trackId: TrackId; weatherId: WeatherId; laps: number; allowBots: boolean; instantJoin: boolean }>,
+  ) => void;
   onClosePanel: () => void;
 }
 
@@ -68,6 +72,7 @@ export function ServersPanel({
   const [laps, setLaps] = useState(2);
   const [maxPlayers, setMaxPlayers] = useState(4);
   const [allowBots, setAllowBots] = useState(true);
+  const [instantJoin, setInstantJoin] = useState(true);
   const [codeInput, setCodeInput] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
   const [showInviteModal, setShowInviteModal] = useState(false);
@@ -177,7 +182,7 @@ export function ServersPanel({
 
               {/* Host Settings */}
               {isHost && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-white/10 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-3 border-t border-white/10 text-xs">
                   <select
                     value={activeRoom.trackId}
                     onChange={(e) => onUpdateSettings(activeRoom.id, { trackId: e.target.value as TrackId })}
@@ -213,6 +218,15 @@ export function ServersPanel({
                       className="accent-amber-500"
                     />
                     AI raqiblar
+                  </label>
+                  <label className="flex items-center gap-2 px-2.5 py-2 bg-[#0b0f17] border border-white/15 rounded-lg text-emerald-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={activeRoom.instantJoin !== false}
+                      onChange={(e) => onUpdateSettings(activeRoom.id, { instantJoin: e.target.checked })}
+                      className="accent-emerald-500"
+                    />
+                    Ochiq kirish
                   </label>
                 </div>
               )}
@@ -417,6 +431,15 @@ export function ServersPanel({
                   Bo‘sh o‘rinlarga AI raqiblar qo‘shish
                 </label>
               </div>
+              <label className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={instantJoin}
+                  onChange={(e) => setInstantJoin(e.target.checked)}
+                  className="accent-emerald-500"
+                />
+                Ulanish bosilsa darhol kirish (ochiq server — hamma ko‘radi va birdan qo‘shiladi)
+              </label>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   onClick={() => setShowCreate(false)}
@@ -426,7 +449,7 @@ export function ServersPanel({
                 </button>
                 <button
                   onClick={() => {
-                    onCreateServer({ name: serverName, trackId, weatherId, laps, maxPlayers, allowBots });
+                    onCreateServer({ name: serverName, trackId, weatherId, laps, maxPlayers, allowBots, instantJoin });
                     setShowCreate(false);
                   }}
                   className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-bold text-slate-950"
@@ -467,8 +490,17 @@ export function ServersPanel({
               Faol serverlar ({servers.length})
             </div>
             {servers.length === 0 ? (
-              <div className="text-center py-10 rounded-xl border border-dashed border-white/15 text-slate-400 text-sm">
-                Hozircha ochiq serverlar yo‘q. Birinchi bo‘lib server yarating!
+              <div className="text-center py-10 rounded-xl border border-dashed border-white/15 text-slate-400 text-sm space-y-3">
+                <div>Hozircha ochiq serverlar yo‘q. Birinchi bo‘lib server yarating — hamma o‘yinchilarga darhol ko‘rinadi!</div>
+                {!activeRoom && (
+                  <button
+                    onClick={() => setShowCreate(true)}
+                    className="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-xs font-bold text-slate-950 inline-flex items-center gap-1.5"
+                  >
+                    <Plus size={14} />
+                    Yangi server yaratish
+                  </button>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -480,6 +512,7 @@ export function ServersPanel({
                   const pending = myReq?.status === 'pending';
                   const rejected = myReq?.status === 'rejected';
                   const full = srv.players.length >= srv.maxPlayers;
+                  const isOpenJoin = srv.instantJoin !== false;
 
                   return (
                     <div
@@ -496,9 +529,14 @@ export function ServersPanel({
                               {srv.hostName} · Kod: <span className="font-mono text-slate-300">{srv.code}</span>
                             </div>
                           </div>
-                          <span className="text-xs font-tabular text-slate-300 whitespace-nowrap">
-                            {srv.players.length}/{srv.maxPlayers}
-                          </span>
+                          <div className="text-right shrink-0">
+                            <div className="text-xs font-tabular text-slate-300">
+                              {srv.players.length}/{srv.maxPlayers}
+                            </div>
+                            <div className={`text-[10px] font-semibold ${isOpenJoin ? 'text-emerald-400' : 'text-amber-400'}`}>
+                              {isOpenJoin ? 'Ochiq server' : 'Ruxsat bilan'}
+                            </div>
+                          </div>
                         </div>
                         <div className="text-xs text-slate-300 mt-2">
                           {track.name} · {weather.name} · {srv.laps} aylana ·{' '}
@@ -532,9 +570,19 @@ export function ServersPanel({
                           <button
                             disabled={full || srv.status === 'racing' || Boolean(activeRoom)}
                             onClick={() => onJoinRequest(srv.id)}
-                            className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:bg-white/10 disabled:text-slate-500 text-xs font-bold text-slate-950 transition-colors"
+                            className={`w-full py-2 rounded-lg text-xs font-bold transition-colors disabled:bg-white/10 disabled:text-slate-500 ${
+                              isOpenJoin
+                                ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                                : 'bg-amber-500 hover:bg-amber-400 text-slate-950'
+                            }`}
                           >
-                            {full ? "To'la" : srv.status === 'racing' ? 'Poyga ketmoqda' : "O'yinga kirish"}
+                            {full
+                              ? "To'la"
+                              : srv.status === 'racing'
+                                ? 'Poyga ketmoqda'
+                                : isOpenJoin
+                                  ? 'Ulanish'
+                                  : "Kirish so‘rovi"}
                           </button>
                         )}
                       </div>

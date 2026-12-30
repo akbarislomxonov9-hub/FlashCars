@@ -25,6 +25,17 @@ export interface RaceHudSnapshot {
   rpmRatio: number;
   gear: number;
   nitro: number; // 0..100
+  steer: number; // -1 (right) .. +1 (left)
+  throttle: number; // 0..1
+  brake: number; // 0..1
+  turboBar: number; // 0..1.9 BAR (or kW ratio for EV)
+  engineTempC: number; // 72..112
+  fuelPct: number; // 0..100
+  absActive: boolean;
+  driftActive: boolean;
+  isEV: boolean;
+  cameraMode: CameraMode;
+  carName: string;
   lap: number;
   totalLaps: number;
   position: number;
@@ -181,6 +192,7 @@ export class RacingEngine {
   private isDragging = false;
   private lastPointerX = 0;
   private lastPointerY = 0;
+  private garageSteer = 0;
 
   // Race state
   private roomId: string | null = null;
@@ -227,10 +239,21 @@ export class RacingEngine {
   private bumpPitch = 0;
   private currentStats = getCarEffectiveStats('bmw_m3_e46', { engine: 1, turbo: 1, handling: 1, brakes: 1, nitro: 1 });
   private finishNotified = false;
+  private engineTempC = 82;
+  private fuelPct = 100;
+  private turboBar = 0;
 
   // Input state
   private keys = new Set<string>();
-  private touchInput = { throttle: false, brake: false, left: false, right: false, nitro: false, drift: false };
+  private touchInput: {
+    throttle: boolean;
+    brake: boolean;
+    left: boolean;
+    right: boolean;
+    nitro: boolean;
+    drift: boolean;
+    steerAxis: number | null;
+  } = { throttle: false, brake: false, left: false, right: false, nitro: false, drift: false, steerAxis: null };
 
   // Callbacks
   private onHudUpdate: (snap: RaceHudSnapshot) => void;
@@ -453,7 +476,7 @@ export class RacingEngine {
   }
 
   public cycleCamera(): CameraMode {
-    const order: CameraMode[] = ['chase', 'far', 'hood', 'orbit'];
+    const order: CameraMode[] = ['chase', 'cockpit', 'far', 'hood', 'orbit'];
     const idx = order.indexOf(this.cameraMode);
     this.cameraMode = order[(idx + 1) % order.length];
     return this.cameraMode;
@@ -621,6 +644,9 @@ export class RacingEngine {
     this.slideVelZ = 0;
     this.bumpRoll = 0;
     this.bumpPitch = 0;
+    this.engineTempC = 82;
+    this.fuelPct = 100;
+    this.turboBar = 0;
     this.cameraMode = 'chase';
     this.selectedCarUpgrades = params.selfUpgrades;
     this.currentStats = getCarEffectiveStats(params.selfCarId, params.selfUpgrades);
@@ -994,6 +1020,18 @@ export class RacingEngine {
     this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, tz, 5, dt);
     this.camera.lookAt(0, 0.72, 0);
 
+    // Live garage steering wheel & front wheel preview using A/D or Arrow keys
+    const gKeySteer =
+      (this.keys.has('a') || this.keys.has('arrowleft') || this.touchInput.left ? 1 : 0) -
+      (this.keys.has('d') || this.keys.has('arrowright') || this.touchInput.right ? 1 : 0);
+    const gTargetSteer =
+      this.touchInput.steerAxis !== null ? THREE.MathUtils.clamp(this.touchInput.steerAxis, -1, 1) : gKeySteer;
+    this.garageSteer = THREE.MathUtils.damp(this.garageSteer, gTargetSteer, 8.5, dt);
+    if (this.garageCar) {
+      this.garageCar.frontSteerPivots.forEach((p) => (p.rotation.y = this.garageSteer * 0.48));
+      this.garageCar.steeringWheel.rotation.z = this.garageSteer * 2.35;
+    }
+
     const wSpec = WEATHERS.find((w) => w.id === this.weatherId) ?? WEATHERS[0];
     this.skyRig.update(elapsedSec, wSpec, this.camera.position);
     this.particles.update(dt, _vec3.set(0, 0, 0));
@@ -1007,6 +1045,17 @@ export class RacingEngine {
         rpmRatio: 0,
         gear: 1,
         nitro: 100,
+        steer: this.garageSteer,
+        throttle: 0,
+        brake: 0,
+        turboBar: 0,
+        engineTempC: 82,
+        fuelPct: 100,
+        absActive: false,
+        driftActive: false,
+        isEV: false,
+        cameraMode: this.cameraMode,
+        carName: '',
         lap: 1,
         totalLaps: this.totalLaps,
         position: 1,
@@ -1058,9 +1107,10 @@ export class RacingEngine {
     // Inputs
     const throttle = activeDrive && (this.keys.has('w') || this.keys.has('arrowup') || this.touchInput.throttle) ? 1 : 0;
     const brake = activeDrive && (this.keys.has('s') || this.keys.has('arrowdown') || this.touchInput.brake) ? 1 : 0;
-    const steerIn =
+    const keySteer =
       (this.keys.has('a') || this.keys.has('arrowleft') || this.touchInput.left ? 1 : 0) -
       (this.keys.has('d') || this.keys.has('arrowright') || this.touchInput.right ? 1 : 0);
+    const steerIn = this.touchInput.steerAxis !== null ? THREE.MathUtils.clamp(this.touchInput.steerAxis, -1, 1) : keySteer;
     const driftKey = activeDrive && (this.keys.has(' ') || this.touchInput.drift);
     const wantNitro = activeDrive && (this.keys.has('shift') || this.touchInput.nitro) && throttle > 0 && this.nitroAmount > 2;
 
@@ -1428,7 +1478,8 @@ export class RacingEngine {
       this.playerCar.root.rotation.set(0, this.carYaw, 0);
       this.playerCar.bodyGroup.rotation.set(this.carPitch + this.bumpPitch, 0, this.carRoll + this.bumpRoll);
       this.playerCar.brakeLightMat.emissiveIntensity = brake > 0 ? 5.0 : 1.4;
-      this.playerCar.frontSteerPivots.forEach((p) => (p.rotation.y = this.carSteer * 0.42));
+      this.playerCar.frontSteerPivots.forEach((p) => (p.rotation.y = this.carSteer * 0.48));
+      this.playerCar.steeringWheel.rotation.z = this.carSteer * 2.35;
       this.playerCar.wheels.forEach((w) => (w.rotation.x = -this.wheelSpin));
     }
     this.playerCar.nitroFlames.forEach((fl) => {
@@ -1608,6 +1659,26 @@ export class RacingEngine {
       this.camera.position.lerp(_desiredCam, Math.min(1, dt * 4.5));
       _camTarget.set(this.carX, this.carY + 0.65, this.carZ);
       this.camera.lookAt(_camTarget);
+    } else if (this.cameraMode === 'cockpit') {
+      const rightX = -fwdZ;
+      const rightZ = fwdX;
+      const isSpeedCar = this.selectedCarId === 'speed_car_x';
+      const backDist = isSpeedCar ? 0.18 : 0.20;
+      const eyeY = isSpeedCar ? 1.13 : 1.24;
+      const lookY = isSpeedCar ? 0.92 : 1.00;
+      // Driver seat view framed behind the rotating 3D steering wheel & cluster
+      _desiredCam.set(
+        this.carX - rightX * 0.34 - fwdX * backDist,
+        this.carY + eyeY,
+        this.carZ - rightZ * 0.34 - fwdZ * backDist,
+      );
+      _camTarget.set(
+        this.carX - rightX * 0.31 + fwdX * 14,
+        this.carY + lookY,
+        this.carZ - rightZ * 0.31 + fwdZ * 14,
+      );
+      this.camera.position.copy(_desiredCam);
+      this.camera.lookAt(_camTarget);
     } else if (this.cameraMode === 'hood') {
       _desiredCam.set(this.carX + fwdX * 0.55, this.carY + 1.48, this.carZ + fwdZ * 0.55);
       _camTarget.set(this.carX + fwdX * 28, this.carY + 1.1, this.carZ + fwdZ * 28);
@@ -1771,8 +1842,17 @@ export class RacingEngine {
       const selfDot = dotAt(this.carX, this.carZ);
       const speedKmh = Math.round(Math.abs(this.carSpeed) * 3.6);
       const gearFloat = Math.min(5.99, speedRatio * 5.6);
-      const gear = Math.max(1, Math.floor(gearFloat) + 1);
-      const rpmRatio = Math.min(1, 0.22 + (gearFloat - Math.floor(gearFloat)) * 0.78);
+      const gear = this.carSpeed < -1.2 ? -1 : Math.max(1, Math.floor(gearFloat) + 1);
+      const rpmRatio = Math.min(1, 0.18 + (gearFloat - Math.floor(gearFloat)) * 0.78 + (throttle > 0 && speedKmh < 8 ? 0.25 : 0));
+
+      const targetTemp = 82 + throttle * 11 + (this.nitroActive ? 14 : 0) + speedRatio * 6;
+      this.engineTempC = THREE.MathUtils.damp(this.engineTempC, targetTemp, 0.9, dt);
+      const targetTurbo = throttle > 0 ? Math.min(1.9, 0.25 + speedRatio * 1.15 + (this.nitroActive ? 0.55 : 0)) : 0;
+      this.turboBar = THREE.MathUtils.damp(this.turboBar, targetTurbo, 6.5, dt);
+      if (canDrive) {
+        this.fuelPct = Math.max(12, this.fuelPct - (throttle * 0.12 + (this.nitroActive ? 0.35 : 0)) * dt);
+      }
+      const carSpec = CARS.find((c) => c.id === this.selectedCarId);
 
       this.onHudUpdate({
         mode: 'race',
@@ -1780,6 +1860,17 @@ export class RacingEngine {
         rpmRatio,
         gear,
         nitro: Math.round(this.nitroAmount),
+        steer: this.carSteer,
+        throttle,
+        brake,
+        turboBar: Number(this.turboBar.toFixed(2)),
+        engineTempC: Math.round(this.engineTempC),
+        fuelPct: Math.round(this.fuelPct),
+        absActive: brake > 0 && speedKmh > 38,
+        driftActive: this.carDrift > 0.36,
+        isEV: Boolean(carSpec?.isEV),
+        cameraMode: this.cameraMode,
+        carName: carSpec?.name ?? '',
         lap: this.lap,
         totalLaps: this.totalLaps,
         position,

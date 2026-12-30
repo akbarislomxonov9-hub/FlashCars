@@ -311,32 +311,77 @@ export function createCurbTexture(maxAniso: number): THREE.CanvasTexture {
 
 export function createBuildingWindowTexture(maxAniso: number): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture } {
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 256;
+  canvas.width = 256;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#182230';
-  ctx.fillRect(0, 0, 128, 256);
+  // Glass curtain-wall base gradient
+  const grad = ctx.createLinearGradient(0, 0, 256, 512);
+  grad.addColorStop(0, '#1e324a');
+  grad.addColorStop(0.5, '#16253a');
+  grad.addColorStop(1, '#0f172a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 512);
 
   const eCanvas = document.createElement('canvas');
-  eCanvas.width = 128;
-  eCanvas.height = 256;
+  eCanvas.width = 256;
+  eCanvas.height = 512;
   const eCtx = eCanvas.getContext('2d')!;
   eCtx.fillStyle = '#000000';
-  eCtx.fillRect(0, 0, 128, 256);
+  eCtx.fillRect(0, 0, 256, 512);
 
-  for (let row = 0; row < 20; row++) {
-    for (let col = 0; col < 8; col++) {
-      const lit = hash2D(col, row, 55) > 0.42;
-      const warm = hash2D(col, row, 91) > 0.35;
-      const x = 6 + col * 15;
-      const y = 6 + row * 12;
-      ctx.fillStyle = lit ? (warm ? '#f8c978' : '#7dd3fc') : '#0f172a';
-      ctx.fillRect(x, y, 10, 7);
+  const rows = 28;
+  const cols = 10;
+  const cellW = 256 / cols;
+  const cellH = 472 / rows;
+
+  for (let row = 0; row < rows; row++) {
+    const floorY = row * cellH;
+    // Concrete/aluminum floor slab
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, floorY, 256, 3);
+    for (let col = 0; col < cols; col++) {
+      const wx = col * cellW + 3;
+      const wy = floorY + 4;
+      const ww = cellW - 6;
+      const wh = cellH - 5;
+      const rVal = hash2D(col, row, 55);
+      const lit = rVal > 0.44;
+      const warm = hash2D(col, row, 91) > 0.36;
+      const bright = hash2D(col, row, 123);
+
       if (lit) {
+        const gCol = warm
+          ? (bright > 0.5 ? '#fde68a' : '#f5b963')
+          : (bright > 0.5 ? '#bae6fd' : '#7dd3fc');
+        ctx.fillStyle = gCol;
+        ctx.fillRect(wx, wy, ww, wh);
+        // Subtle interior ceiling blind / desk silhouette
+        ctx.fillStyle = 'rgba(15,23,42,0.28)';
+        ctx.fillRect(wx, wy + wh * 0.68, ww, wh * 0.32);
+
         eCtx.fillStyle = warm ? '#fbbf24' : '#38bdf8';
-        eCtx.fillRect(x, y, 10, 7);
+        eCtx.globalAlpha = 0.55 + bright * 0.45;
+        eCtx.fillRect(wx, wy, ww, wh);
+        eCtx.globalAlpha = 1;
+      } else {
+        ctx.fillStyle = bright > 0.5 ? '#1c2c42' : '#0f1b2d';
+        ctx.fillRect(wx, wy, ww, wh);
       }
+      // Vertical mullion
+      ctx.fillStyle = 'rgba(148,163,184,0.18)';
+      ctx.fillRect(col * cellW, floorY, 1.5, cellH);
     }
+  }
+
+  // Ground-floor illuminated lobby/shopfronts
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(0, 472, 256, 40);
+  for (let col = 0; col < 6; col++) {
+    const sx = col * 42 + 4;
+    ctx.fillStyle = col % 2 === 0 ? '#fde68a' : '#bae6fd';
+    ctx.fillRect(sx, 480, 34, 28);
+    eCtx.fillStyle = col % 2 === 0 ? '#f59e0b' : '#38bdf8';
+    eCtx.fillRect(sx, 480, 34, 28);
   }
 
   const map = new THREE.CanvasTexture(canvas);
@@ -344,6 +389,324 @@ export function createBuildingWindowTexture(maxAniso: number): { map: THREE.Canv
   finalizeTexture(map, true, maxAniso, 1, 1);
   finalizeTexture(emissiveMap, true, maxAniso, 1, 1);
   return { map, emissiveMap };
+}
+
+export function createApartmentFacadeTexture(maxAniso: number): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture } {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(0, 0, 256, 256);
+
+  const eCanvas = document.createElement('canvas');
+  eCanvas.width = 256;
+  eCanvas.height = 256;
+  const eCtx = eCanvas.getContext('2d')!;
+  eCtx.fillStyle = '#000000';
+  eCtx.fillRect(0, 0, 256, 256);
+
+  // Warm stucco plaster panels
+  const rows = 9;
+  const cols = 6;
+  const cw = 256 / cols;
+  const ch = 224 / rows;
+
+  for (let r = 0; r < rows; r++) {
+    const fy = r * ch;
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(0, fy, 256, 3);
+    for (let c = 0; c < cols; c++) {
+      const fx = c * cw;
+      const lit = hash2D(c, r, 71) > 0.42;
+      const warm = hash2D(c, r, 108) > 0.22;
+      // Balcony niche every other column
+      const hasBalcony = (c + r) % 2 === 0;
+      if (hasBalcony) {
+        ctx.fillStyle = '#475569';
+        ctx.fillRect(fx + 3, fy + 4, cw - 6, ch - 5);
+        // Window behind balcony
+        ctx.fillStyle = lit ? (warm ? '#fcd34d' : '#e0f2fe') : '#1e293b';
+        ctx.fillRect(fx + 7, fy + 6, cw - 14, ch * 0.56);
+        if (lit) {
+          eCtx.fillStyle = warm ? '#fbbf24' : '#7dd3fc';
+          eCtx.fillRect(fx + 7, fy + 6, cw - 14, ch * 0.56);
+        }
+        // Balcony railing slab
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillRect(fx + 2, fy + ch * 0.62, cw - 4, ch * 0.34);
+        ctx.fillStyle = '#64748b';
+        ctx.fillRect(fx + 2, fy + ch * 0.62, cw - 4, 2);
+      } else {
+        ctx.fillStyle = lit ? (warm ? '#fde68a' : '#bae6fd') : '#1e293b';
+        ctx.fillRect(fx + 10, fy + 6, cw - 20, ch - 11);
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(fx + 10, fy + 6, cw - 20, ch - 11);
+        if (lit) {
+          eCtx.fillStyle = warm ? '#f59e0b' : '#38bdf8';
+          eCtx.fillRect(fx + 10, fy + 6, cw - 20, ch - 11);
+        }
+      }
+    }
+  }
+  // Ground floor stone base + lit cafe/market windows
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(0, 224, 256, 32);
+  for (let c = 0; c < 4; c++) {
+    ctx.fillStyle = '#fde68a';
+    ctx.fillRect(c * 64 + 8, 232, 48, 22);
+    eCtx.fillStyle = '#f59e0b';
+    eCtx.fillRect(c * 64 + 8, 232, 48, 22);
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  const emissiveMap = new THREE.CanvasTexture(eCanvas);
+  finalizeTexture(map, true, maxAniso, 1, 1);
+  finalizeTexture(emissiveMap, true, maxAniso, 1, 1);
+  return { map, emissiveMap };
+}
+
+export function createRegistonFacadeTexture(maxAniso: number): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture } {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  // Warm Samarkand sandstone brick
+  ctx.fillStyle = '#cfa775';
+  ctx.fillRect(0, 0, 256, 256);
+
+  const eCanvas = document.createElement('canvas');
+  eCanvas.width = 256;
+  eCanvas.height = 256;
+  const eCtx = eCanvas.getContext('2d')!;
+  eCtx.fillStyle = '#000000';
+  eCtx.fillRect(0, 0, 256, 256);
+
+  // Subtle brick lines
+  ctx.fillStyle = 'rgba(120,76,34,0.16)';
+  for (let y = 0; y < 256; y += 8) ctx.fillRect(0, y, 256, 1);
+
+  // Turquoise & cobalt mosaic outer frame
+  ctx.strokeStyle = '#0f766e';
+  ctx.lineWidth = 18;
+  ctx.strokeRect(10, 10, 236, 236);
+  ctx.strokeStyle = '#1d4ed8';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(20, 20, 216, 216);
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(28, 28, 200, 200);
+
+  // Geometric star tiles along frame
+  ctx.fillStyle = '#2dd4bf';
+  for (let i = 36; i < 224; i += 24) {
+    ctx.fillRect(i, 6, 8, 8);
+    ctx.fillRect(6, i, 8, 8);
+    ctx.fillRect(242, i, 8, 8);
+  }
+
+  // Grand pointed Islamic arch (iwan)
+  ctx.fillStyle = '#1e3a5f';
+  ctx.beginPath();
+  ctx.moveTo(56, 256);
+  ctx.lineTo(56, 125);
+  ctx.quadraticCurveTo(56, 62, 128, 46);
+  ctx.quadraticCurveTo(200, 62, 200, 125);
+  ctx.lineTo(200, 256);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath();
+  ctx.moveTo(78, 256);
+  ctx.lineTo(78, 138);
+  ctx.quadraticCurveTo(78, 88, 128, 72);
+  ctx.quadraticCurveTo(178, 88, 178, 138);
+  ctx.lineTo(178, 256);
+  ctx.closePath();
+  ctx.fill();
+
+  // Warm lantern-lit recessed arches
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(114, 198, 28, 52);
+  eCtx.fillStyle = '#fbbf24';
+  eCtx.fillRect(114, 198, 28, 52);
+  for (const ax of [34, 206]) {
+    ctx.fillStyle = '#fcd34d';
+    ctx.fillRect(ax, 148, 16, 28);
+    ctx.fillRect(ax, 202, 16, 28);
+    eCtx.fillStyle = '#f59e0b';
+    eCtx.fillRect(ax, 148, 16, 28);
+    eCtx.fillRect(ax, 202, 16, 28);
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  const emissiveMap = new THREE.CanvasTexture(eCanvas);
+  finalizeTexture(map, true, maxAniso, 1, 1);
+  finalizeTexture(emissiveMap, true, maxAniso, 1, 1);
+  return { map, emissiveMap };
+}
+
+export function createChaletTexture(maxAniso: number): { map: THREE.CanvasTexture; emissiveMap: THREE.CanvasTexture } {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d')!;
+  const eCanvas = document.createElement('canvas');
+  eCanvas.width = 256;
+  eCanvas.height = 192;
+  const eCtx = eCanvas.getContext('2d')!;
+  eCtx.fillStyle = '#000000';
+  eCtx.fillRect(0, 0, 256, 192);
+
+  // Stacked timber planks
+  ctx.fillStyle = '#7c4a28';
+  ctx.fillRect(0, 0, 256, 140);
+  for (let y = 0; y < 140; y += 12) {
+    ctx.fillStyle = y % 24 === 0 ? '#6e3f20' : '#8a542f';
+    ctx.fillRect(0, y, 256, 10);
+    ctx.fillStyle = '#472711';
+    ctx.fillRect(0, y + 10, 256, 2);
+  }
+  // Stone plinth foundation
+  ctx.fillStyle = '#64748b';
+  ctx.fillRect(0, 140, 256, 52);
+  for (let x = 0; x < 256; x += 24) {
+    for (let y = 142; y < 192; y += 16) {
+      ctx.fillStyle = ((x + y) % 32 === 0) ? '#738299' : '#556377';
+      ctx.fillRect(x + 2, y + 1, 20, 13);
+    }
+  }
+  // Cozy glowing chalet windows with wooden mullions
+  for (const wx of [34, 106, 178]) {
+    ctx.fillStyle = '#fde68a';
+    ctx.fillRect(wx, 48, 44, 52);
+    eCtx.fillStyle = '#fbbf24';
+    eCtx.fillRect(wx, 48, 44, 52);
+    ctx.strokeStyle = '#3b200e';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(wx, 48, 44, 52);
+    ctx.beginPath();
+    ctx.moveTo(wx + 22, 48);
+    ctx.lineTo(wx + 22, 100);
+    ctx.moveTo(wx, 74);
+    ctx.lineTo(wx + 44, 74);
+    ctx.stroke();
+  }
+
+  const map = new THREE.CanvasTexture(canvas);
+  const emissiveMap = new THREE.CanvasTexture(eCanvas);
+  finalizeTexture(map, true, maxAniso, 1, 1);
+  finalizeTexture(emissiveMap, true, maxAniso, 1, 1);
+  return { map, emissiveMap };
+}
+
+export function createStripedLighthouseTexture(maxAniso: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#dc2626' : '#f1f5f9';
+    ctx.fillRect(0, i * 43, 64, 43);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  finalizeTexture(tex, true, maxAniso, 1, 1);
+  return tex;
+}
+
+export function createLightPoolTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(255, 224, 140, 0.72)');
+  grad.addColorStop(0.38, 'rgba(251, 191, 36, 0.28)');
+  grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createLicensePlateTexture(plateText: string, maxAniso: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+
+  // White embossed aluminum background
+  const bg = ctx.createLinearGradient(0, 0, 0, 128);
+  bg.addColorStop(0, '#f8fafc');
+  bg.addColorStop(1, '#e2e8f0');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 128);
+
+  // Outer black border
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 504, 120);
+
+  // Parse Uzbek plate into optional 2-digit region code + main body
+  const clean = (plateText || '01 A 777 AA').toUpperCase().replace(/[^A-Z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+  const match = clean.match(/^(\d{2})\s+(.+)$/);
+  const region = match ? match[1] : '01';
+  const rest = match ? match[2] : clean;
+
+  // Vertical divider line after region code
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(108, 4, 5, 120);
+
+  // Region code
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 58px monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(region, 58, 66);
+
+  // Main license text (auto-fit font size for custom plates)
+  const fontSize = rest.length <= 7 ? 64 : rest.length <= 9 ? 54 : 44;
+  ctx.font = `bold ${fontSize}px monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(rest, 275, 67);
+
+  // Right-side Uzbekistan flag + UZ code
+  ctx.fillStyle = '#0099b5';
+  ctx.fillRect(450, 20, 44, 16);
+  ctx.fillStyle = '#ce1126';
+  ctx.fillRect(450, 36, 44, 3);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(450, 39, 44, 15);
+  ctx.fillStyle = '#ce1126';
+  ctx.fillRect(450, 54, 44, 3);
+  ctx.fillStyle = '#1eb53a';
+  ctx.fillRect(450, 57, 44, 16);
+  ctx.strokeStyle = 'rgba(15,23,42,0.28)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(450, 20, 44, 53);
+
+  ctx.fillStyle = '#0284c7';
+  ctx.font = 'bold 28px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('UZ', 472, 98);
+
+  // Tiny mounting rivets
+  for (const [bx, by] of [[24, 18], [488, 18], [24, 110], [488, 110]]) {
+    ctx.fillStyle = '#94a3b8';
+    ctx.beginPath();
+    ctx.arc(bx, by, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, maxAniso);
+  tex.needsUpdate = true;
+  return tex;
 }
 
 export function createContactShadowTexture(): THREE.CanvasTexture {

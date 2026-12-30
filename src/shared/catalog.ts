@@ -54,7 +54,8 @@ export type CarSilhouette =
   | 'muscle'
   | 'porsche911'
   | 'supercar'
-  | 'hypercar';
+  | 'hypercar'
+  | 'speed_car';
 
 export interface CarSpec {
   id: CarId;
@@ -294,7 +295,75 @@ export const WEATHERS: WeatherSpec[] = [
   },
 ];
 
+export const UZ_REGIONS: Array<{ code: string; name: string }> = [
+  { code: '01', name: '01 — Toshkent' },
+  { code: '10', name: '10 — Toshkent vil.' },
+  { code: '20', name: '20 — Sirdaryo' },
+  { code: '25', name: '25 — Jizzax' },
+  { code: '30', name: '30 — Samarqand' },
+  { code: '40', name: '40 — Farg‘ona' },
+  { code: '50', name: '50 — Namangan' },
+  { code: '60', name: '60 — Andijon' },
+  { code: '70', name: '70 — Qashqadaryo' },
+  { code: '75', name: '75 — Surxondaryo' },
+  { code: '80', name: '80 — Buxoro' },
+  { code: '85', name: '85 — Navoiy' },
+  { code: '90', name: '90 — Xorazm' },
+  { code: '95', name: '95 — Qoraqalpog‘iston' },
+];
+
+export function sanitizePlateNumber(raw: string | undefined | null): string {
+  const cleaned = String(raw ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 12);
+  return cleaned || '01 A 777 AA';
+}
+
+export function generateRandomPlate(regionCode?: string): string {
+  const reg = regionCode && /^\d{2}$/.test(regionCode)
+    ? regionCode
+    : UZ_REGIONS[Math.floor(Math.random() * UZ_REGIONS.length)].code;
+  const letters = 'ABEKMHOPCTYXZ';
+  const l1 = letters[Math.floor(Math.random() * letters.length)];
+  const l2 = letters[Math.floor(Math.random() * letters.length)];
+  const l3 = letters[Math.floor(Math.random() * letters.length)];
+  const presets = ['001', '777', '555', '888', '007', '100', '999', '111', '333', '700'];
+  const num = Math.random() < 0.65
+    ? presets[Math.floor(Math.random() * presets.length)]
+    : String(Math.floor(100 + Math.random() * 899));
+  return `${reg} ${l1} ${num} ${l2}${l3}`;
+}
+
 export const CARS: CarSpec[] = [
+  // === CUSTOM UPLOADED SPEED CAR (DEFAULT) ===
+  {
+    id: 'speed_car_x',
+    brand: 'Speed Car',
+    name: 'Speed Car X',
+    category: 'Maxsus 3D',
+    price: 0,
+    baseSpeed: 315,
+    baseAccel: 92,
+    baseHandling: 90,
+    baseBraking: 89,
+    baseNitro: 95,
+    defaultColor: '#e8edf2',
+    defaultFinish: 'metallic',
+    defaultRimStyle: 'aero',
+    defaultRimColor: '#cbd5e1',
+    defaultSpoiler: 'carbon',
+    defaultCaliper: '#f97316',
+    length: 4.92,
+    width: 2.18,
+    height: 1.36,
+    wheelRadius: 0.43,
+    wheelWidth: 0.35,
+    groundClearance: 0.2,
+    bodyStyle: 'speed_car',
+  },
   // === BMW (4) ===
   {
     id: 'bmw_m3_e46',
@@ -1157,9 +1226,10 @@ export function defaultCarConfig(carId: CarId): CarVisualConfig {
     rimStyle: car.defaultRimStyle ?? 'sport',
     rimColor: car.defaultRimColor ?? '#cbd5e1',
     spoiler: car.defaultSpoiler ?? 'lip',
-    underglow: 'none',
-    windowTint: car.bodyStyle === 'suv_box' || car.bodyStyle === 'suv_coupe' ? 0.8 : 0.72,
+    underglow: car.id === 'speed_car_x' ? '#f97316' : 'none',
+    windowTint: car.id === 'speed_car_x' ? 0.42 : car.bodyStyle === 'suv_box' || car.bodyStyle === 'suv_coupe' ? 0.72 : 0.62,
     caliperColor: car.defaultCaliper ?? '#ef4444',
+    plateNumber: car.id === 'speed_car_x' ? '01 S 777 XX' : '01 A 777 AA',
   };
 }
 
@@ -1199,21 +1269,27 @@ export function ensureProfileCars(profile: PlayerProfile): PlayerProfile {
   for (const car of CARS) {
     if (!profile.carConfigs[car.id]) {
       profile.carConfigs[car.id] = defaultCarConfig(car.id);
+    } else if (!profile.carConfigs[car.id].plateNumber) {
+      profile.carConfigs[car.id].plateNumber = defaultCarConfig(car.id).plateNumber;
     }
     if (!profile.carUpgrades[car.id]) {
       profile.carUpgrades[car.id] = defaultUpgrades();
     }
   }
   const migratedUnlocked = Array.from(
-    new Set((Array.isArray(profile.unlockedCars) ? profile.unlockedCars : ['bmw_m3_e46']).map((id) => migrateCarId(id))),
+    new Set((Array.isArray(profile.unlockedCars) ? profile.unlockedCars : ['speed_car_x', 'bmw_m3_e46']).map((id) => migrateCarId(id))),
   );
+  const needsAutoSelectSpeedCar = !migratedUnlocked.includes('speed_car_x');
   if (!migratedUnlocked.includes('bmw_m3_e46')) {
     migratedUnlocked.unshift('bmw_m3_e46');
   }
+  if (needsAutoSelectSpeedCar) {
+    migratedUnlocked.unshift('speed_car_x');
+  }
   profile.unlockedCars = migratedUnlocked;
-  profile.selectedCar = migrateCarId(profile.selectedCar);
+  profile.selectedCar = needsAutoSelectSpeedCar ? 'speed_car_x' : migrateCarId(profile.selectedCar);
   if (!profile.unlockedCars.includes(profile.selectedCar)) {
-    profile.selectedCar = profile.unlockedCars[0] ?? 'bmw_m3_e46';
+    profile.selectedCar = profile.unlockedCars[0] ?? 'speed_car_x';
   }
   return profile;
 }
@@ -1234,8 +1310,8 @@ export function createDefaultProfile(id: string, name = 'Poygachi'): PlayerProfi
     totalEarned: 0,
     giftsReceived: 0,
     giftsSent: 0,
-    unlockedCars: ['bmw_m3_e46'],
-    selectedCar: 'bmw_m3_e46',
+    unlockedCars: ['speed_car_x', 'bmw_m3_e46'],
+    selectedCar: 'speed_car_x',
     carConfigs: buildAllCarConfigs(),
     carUpgrades: buildAllCarUpgrades(),
     streakDays: 0,

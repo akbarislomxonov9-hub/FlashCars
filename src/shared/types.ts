@@ -1,6 +1,7 @@
 export type TrackId = 'toshkent' | 'registon' | 'chimyon' | 'orol';
 export type WeatherId = 'sunny' | 'rain' | 'fog' | 'night' | 'snow';
 export type CarId =
+  | 'speed_car_x'
   | 'bmw_m3_e46'
   | 'bmw_m4_g82'
   | 'bmw_m5_f90'
@@ -29,7 +30,7 @@ export type CarId =
 export type FinishType = 'gloss' | 'metallic' | 'matte' | 'pearl';
 export type RimStyle = 'sport' | 'mesh' | 'aero' | 'gold';
 export type SpoilerStyle = 'none' | 'lip' | 'gt' | 'carbon';
-export type CameraMode = 'chase' | 'far' | 'hood' | 'orbit';
+export type CameraMode = 'chase' | 'cockpit' | 'far' | 'hood' | 'orbit';
 export type UpgradeKey = 'engine' | 'turbo' | 'handling' | 'brakes' | 'nitro';
 export type AvatarId =
   | 'falcon'
@@ -58,6 +59,7 @@ export interface CarVisualConfig {
   underglow: string;
   windowTint: number;
   caliperColor: string;
+  plateNumber?: string;
 }
 
 export interface PlayerProfile {
@@ -138,6 +140,7 @@ export interface RaceServerRoom {
   laps: number;
   maxPlayers: number;
   allowBots: boolean;
+  instantJoin?: boolean;
   status: 'lobby' | 'countdown' | 'racing' | 'finished' | 'closed';
   players: RoomPlayer[];
   requests: JoinRequest[];
